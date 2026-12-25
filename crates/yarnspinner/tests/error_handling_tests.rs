@@ -211,3 +211,20 @@ fn a_file_cut_off_anywhere_is_an_error_naming_file_and_line() {
         wrong[..shown].join("\n")
     );
 }
+
+/// A character no command can hold is said to be on its own line, however far down the file.
+#[test]
+fn a_character_that_cannot_be_read_is_reported_on_its_line() {
+    let lines = "A line of talk.\n".repeat(36);
+    let source = format!("{lines}<<set $gold = 1 ` 2>>\nAnother.");
+    let result = Compiler::from_test_source(&source).compile().unwrap_err();
+    println!("{result}");
+    let unread: Vec<_> = (result.0.iter())
+        .filter(|d| d.message.contains("token recognition error"))
+        .collect();
+    assert_eq!(unread.len(), 1, "{result}");
+    assert_eq!(unread[0].range.as_ref().unwrap().start.line + 1, 39);
+    let shown = unread[0].to_string();
+    assert!(shown.contains(":39:"), "{shown}");
+    assert!(shown.contains("<<set $gold = 1 ` 2>>"), "{shown}");
+}

@@ -13,7 +13,7 @@ pub(crate) fn project_compilation_plugin(app: &mut App) {
         .init_resource::<YarnFilesToLoad>()
         .init_resource::<YarnFilesBeingLoaded>()
         .add_message::<RecompileLoadedYarnFilesEvent>()
-        .add_message::<YarnRecompileFailed>()
+        .add_message::<YarnCompileFailed>()
         .add_systems(
             Update,
             (
@@ -119,12 +119,12 @@ fn add_yarn_files_to_load_queue(
 #[reflect(Debug, Default, PartialEq)]
 pub(crate) struct RecompileLoadedYarnFilesEvent;
 
-/// Written once when changed Yarn files do not compile, beside the error in the log. The
-/// [`YarnProject`] stays as it was. A file that does not even parse is not a [`YarnFile`]: that is
+/// Written once when Yarn files do not compile, beside the error in the log. As they are first
+/// loaded there is no [`YarnProject`] then; as they change, it stays as it was. A file that does not even parse is not a [`YarnFile`]: that is
 /// the [`AssetServer`]'s [`AssetLoadFailedEvent`](bevy::asset::AssetLoadFailedEvent).
 #[derive(Debug, Clone, PartialEq, Eq, Reflect, Message)]
 #[reflect(Debug, PartialEq)]
-pub struct YarnRecompileFailed {
+pub struct YarnCompileFailed {
     /// What the compiler said, with the file and line of each error.
     pub error: String,
 }
@@ -134,7 +134,7 @@ fn recompile_loaded_yarn_files(
     yarn_project: Option<ResMut<YarnProject>>,
     mut dialogue_runners: Query<&mut DialogueRunner>,
     mut events: ResMut<Messages<RecompileLoadedYarnFilesEvent>>,
-    mut failures: MessageWriter<YarnRecompileFailed>,
+    mut failures: MessageWriter<YarnCompileFailed>,
 ) -> SystemResult {
     let Some(mut yarn_project) = yarn_project else {
         return Ok(());
@@ -151,7 +151,7 @@ fn recompile_loaded_yarn_files(
         Err(e) => {
             // The same files fail the same way next frame: the next change asks again.
             events.clear();
-            failures.write(YarnRecompileFailed {
+            failures.write(YarnCompileFailed {
                 error: e.to_string(),
             });
             return Err(e);
@@ -199,6 +199,7 @@ fn compile_loaded_yarn_files(
     yarn_project_config_to_load: Option<Res<YarnProjectConfigToLoad>>,
     asset_server: Res<AssetServer>,
     asset_root: Res<AssetRoot>,
+    mut failures: MessageWriter<YarnCompileFailed>,
 ) -> SystemResult {
     if yarn_files_being_loaded.is_changed() {
         *dirty = true;
@@ -224,14 +225,26 @@ fn compile_loaded_yarn_files(
         .unwrap()
         .as_ref();
     let development_file_generation = yarn_project_config_to_load.development_file_generation;
-    let Some(compilation) = compile_yarn_files(
+    let compiled = compile_yarn_files(
         &yarn_files_being_loaded.0,
         &yarn_files,
         localizations,
         development_file_generation,
-    )?
-    else {
-        return Ok(());
+    );
+    let compilation = match compiled {
+        Ok(Some(compilation)) => compilation,
+        Ok(None) => return Ok(()),
+        // How the project is set up is the app's own mistake; what is in the files is not.
+        Err(e) if !e.is::<CompilerError>() => return Err(e),
+        Err(e) => {
+            // The app goes on without a project, and the same files are not compiled again.
+            *dirty = false;
+            failures.write(YarnCompileFailed {
+                error: e.to_string(),
+            });
+            log_error(In(Err(e)));
+            return Ok(());
+        }
     };
     let file_count = yarn_files_being_loaded.0.len();
 

@@ -42,7 +42,7 @@ pub(crate) fn parse_syntax_tree<'a, 'b: 'a>(
 
     // turning off the normal error listener and using ours
     let file_name = file.file_name.clone();
-    let lexer_error_listener = LexerErrorListener::new(file_name.clone());
+    let lexer_error_listener = LexerErrorListener::new(file.clone());
     let lexer_error_listener_diagnostics = lexer_error_listener.diagnostics.clone();
     let lexer_diagnostics = lexer.diagnostics.clone();
     lexer.remove_error_listeners();

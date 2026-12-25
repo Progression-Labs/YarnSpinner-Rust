@@ -17,15 +17,16 @@ use yarnspinner_core::prelude::*;
 
 mod diagnostic;
 pub(crate) struct LexerErrorListener {
-    pub(crate) diagnostics: RefCell<Vec<Diagnostic>>,
-    file_name: String,
+    pub(crate) diagnostics: Rc<RefCell<Vec<Diagnostic>>>,
+    /// The entire file, for the line an error is on, as in [`ParserErrorListener`].
+    file: File,
 }
 
 impl LexerErrorListener {
-    pub(crate) fn new(file_name: String) -> Self {
+    pub(crate) fn new(file: File) -> Self {
         Self {
-            file_name,
             diagnostics: Default::default(),
+            file,
         }
     }
 }
@@ -49,10 +50,13 @@ impl<'input, T: Recognizer<'input>> ErrorListener<'input, T> for LexerErrorListe
             line,
             character: column + 1,
         };
+        let error_line = self.file.source.lines().nth(line).unwrap_or_default();
         self.diagnostics.borrow_mut().push(
             Diagnostic::from_message(msg)
                 .with_range(range)
-                .with_file_name(&self.file_name),
+                .with_context(error_line)
+                .with_start_line(line)
+                .with_file_name(&self.file.file_name),
         );
     }
 }

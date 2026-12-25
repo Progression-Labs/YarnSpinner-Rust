@@ -5,12 +5,22 @@ use yarnspinner::compiler::*;
 
 mod test_base;
 
+/// A compiler of `source` as it is, with nodes of its own: [`Compiler::from_test_source`] puts what
+/// it is given inside one.
+fn whole_file(source: &str) -> Compiler {
+    let mut compiler = Compiler::new();
+    compiler.add_file(File {
+        file_name: "<input>".to_string(),
+        source: source.to_string(),
+    });
+    compiler
+}
+
 #[test]
 fn test_no_options_line_not_tagged() {
-    let result =
-        Compiler::from_test_source("title:Start\n---\nline without options #line:1\n===\n")
-            .compile()
-            .unwrap();
+    let result = whole_file("title:Start\n---\nline without options #line:1\n===\n")
+        .compile()
+        .unwrap();
 
     let info = &result.string_table[&"line:1".into()];
     assert!(!contains_last_line_tag(info));
@@ -18,7 +28,7 @@ fn test_no_options_line_not_tagged() {
 
 #[test]
 fn test_line_before_options_tagged_last_line() {
-    let result = Compiler::from_test_source(
+    let result = whole_file(
         "title:Start\n---\nline before options #line:1\n-> option 1\n-> option 2\n===\n",
     )
     .compile()
@@ -30,7 +40,7 @@ fn test_line_before_options_tagged_last_line() {
 
 #[test]
 fn test_line_not_before_options_not_tagged_last_line() {
-    let result = Compiler::from_test_source(
+    let result = whole_file(
         "title:Start\n---\nline not before options #line:0\nline before options #line:1\n-> option 1\n-> option 2\n===\n",
     ).compile().unwrap();
 
@@ -40,7 +50,7 @@ fn test_line_not_before_options_not_tagged_last_line() {
 
 #[test]
 fn test_line_after_options_not_tagged_last_line() {
-    let result = Compiler::from_test_source(
+    let result = whole_file(
         "title:Start\n---\nline before options #line:1\n-> option 1\n-> option 2\nline after options #line:2\n===\n",
     ).compile().unwrap();
 
@@ -161,7 +171,7 @@ line before call #line:4
 
 #[test]
 fn test_line_is_last_before_another_node_not_tagged() {
-    let result = Compiler::from_test_source(
+    let result = whole_file(
         "title: Start\n---\nlast line #line:0\n===\ntitle: Second\n---\n-> option 1\n===\n",
     )
     .compile()
@@ -180,7 +190,7 @@ fn test_comments_arent_tagged() {
     let source = "title: Start\n---\n\\\\\n===";
 
     // ensuring the base text compiles fine as is
-    let result = Compiler::from_test_source(source)
+    let result = whole_file(source)
         .with_compilation_type(CompilationType::StringsOnly)
         .compile();
 
@@ -190,7 +200,7 @@ fn test_comments_arent_tagged() {
     let (tagged_version, _) = Compiler::tag_lines(source, vec![]).unwrap().unwrap();
 
     // recompiling, we should have no errors
-    let result = Compiler::from_test_source(&tagged_version)
+    let result = whole_file(&tagged_version)
         .with_compilation_type(CompilationType::StringsOnly)
         .compile();
 

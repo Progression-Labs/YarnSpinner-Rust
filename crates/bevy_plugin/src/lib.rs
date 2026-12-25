@@ -142,7 +142,7 @@ pub mod prelude {
         line_provider::{AssetProvider, LineAssets, TextProvider},
         localization::{Localization, Localizations},
         plugin::{YarnFileSource, YarnSpinnerPlugin, YarnSpinnerSystemSet},
-        project::{YarnProject, YarnRecompileFailed},
+        project::{YarnProject, YarnCompileFailed},
         yarn_file_asset::YarnFile,
     };
     pub(crate) use crate::{localization::StringsFile, utils::*};
