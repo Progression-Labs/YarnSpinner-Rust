@@ -70,7 +70,7 @@ impl Diagnostic {
         T: ParserRuleContextExt<'input>,
     <<<<T as CustomRuleContext<'input>>::TF as TokenFactory<'input>>::Inner as Token>::Data as ToOwned>::Owned:
         Into<String>
-    {
+{
         let lines_above_and_below_offending_line = 2;
         let lines_around = ctx.get_lines_around(token_stream, lines_above_and_below_offending_line);
         let range = ctx.range();
@@ -137,25 +137,19 @@ fn convert_absolute_range_to_relative(diagnostic: &Diagnostic) -> Range<usize> {
         return 0..1;
     };
 
-    let relative_start_line = range.start.line - diagnostic.start_line;
-    let annotated_lines = range.end.line - range.start.line;
     let line_lengths: Vec<_> = context
         .lines()
         .map(|line| line.chars().count() + 1)
         .collect();
-    let relative_start =
-        line_lengths.iter().take(relative_start_line).sum::<usize>() + range.start.character;
-    let relative_end: usize = line_lengths
-        .iter()
-        .take(relative_start_line + annotated_lines)
-        .sum::<usize>()
-        + range.end.character
-        // - 1 because the Diagnostic range is exclusive, but the annotation range is inclusive
-        - 1;
-    let mut char_indices = context.char_indices().map(|(i, _)| i);
-    let byte_start = char_indices.clone().nth(relative_start).unwrap();
-    let byte_end = char_indices.nth(relative_end).unwrap_or(byte_start);
-    byte_start..(byte_end + 1)
+    // Where a position is in the context, in bytes. The end of a file is past its last character.
+    let byte_at = |position: &Position| {
+        let lines_before = position.line.saturating_sub(diagnostic.start_line);
+        let char_index = line_lengths.iter().take(lines_before).sum::<usize>() + position.character;
+        let mut char_indices = context.char_indices().map(|(i, _)| i);
+        char_indices.nth(char_index).unwrap_or(context.len())
+    };
+    let byte_start = byte_at(&range.start);
+    byte_start..byte_at(&range.end).max(byte_start)
 }
 
 /// Trait implemented for `Vec<Diagnostic>` to provide utility methods.

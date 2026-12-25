@@ -13,6 +13,7 @@ pub(crate) fn project_compilation_plugin(app: &mut App) {
         .init_resource::<YarnFilesToLoad>()
         .init_resource::<YarnFilesBeingLoaded>()
         .add_message::<RecompileLoadedYarnFilesEvent>()
+        .add_message::<YarnRecompileFailed>()
         .add_systems(
             Update,
             (
@@ -118,23 +119,43 @@ fn add_yarn_files_to_load_queue(
 #[reflect(Debug, Default, PartialEq)]
 pub(crate) struct RecompileLoadedYarnFilesEvent;
 
+/// Written once when changed Yarn files do not compile, beside the error in the log. The
+/// [`YarnProject`] stays as it was. A file that does not even parse is not a [`YarnFile`]: that is
+/// the [`AssetServer`]'s [`AssetLoadFailedEvent`](bevy::asset::AssetLoadFailedEvent).
+#[derive(Debug, Clone, PartialEq, Eq, Reflect, Message)]
+#[reflect(Debug, PartialEq)]
+pub struct YarnRecompileFailed {
+    /// What the compiler said, with the file and line of each error.
+    pub error: String,
+}
+
 fn recompile_loaded_yarn_files(
     yarn_files: Res<Assets<YarnFile>>,
     yarn_project: Option<ResMut<YarnProject>>,
     mut dialogue_runners: Query<&mut DialogueRunner>,
     mut events: ResMut<Messages<RecompileLoadedYarnFilesEvent>>,
+    mut failures: MessageWriter<YarnRecompileFailed>,
 ) -> SystemResult {
     let Some(mut yarn_project) = yarn_project else {
         return Ok(());
     };
-    let Some(compilation) = compile_yarn_files(
+    let compiled = compile_yarn_files(
         &yarn_project.yarn_files,
         &yarn_files,
         yarn_project.localizations.as_ref(),
         yarn_project.development_file_generation,
-    )?
-    else {
-        return Ok(());
+    );
+    let compilation = match compiled {
+        Ok(Some(compilation)) => compilation,
+        Ok(None) => return Ok(()),
+        Err(e) => {
+            // The same files fail the same way next frame: the next change asks again.
+            events.clear();
+            failures.write(YarnRecompileFailed {
+                error: e.to_string(),
+            });
+            return Err(e);
+        }
     };
     let metadata = compilation
         .string_table

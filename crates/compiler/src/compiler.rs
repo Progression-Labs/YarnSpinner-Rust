@@ -66,11 +66,9 @@ impl Compiler {
     /// Adds a file to the compilation by reading it from disk. Fallible version of [`Compiler::read_file`].
     pub fn try_read_file(&mut self, file_path: impl AsRef<Path>) -> std::io::Result<&mut Self> {
         let file_name = file_path.as_ref().to_string_lossy().to_string();
-        let file_content = std::fs::read_to_string(file_path)?;
-        self.files.push(File {
-            file_name,
-            source: file_content,
-        });
+        let file = File::from_bytes(file_name, std::fs::read(file_path)?)
+            .map_err(|e| std::io::Error::new(std::io::ErrorKind::InvalidData, e))?;
+        self.files.push(file);
         Ok(self)
     }
 
@@ -122,6 +120,36 @@ pub struct File {
 
     /// The source code of this file.
     pub source: String,
+}
+
+impl File {
+    /// A file from what was read of it. Bytes that are not UTF-8, as in a file cut off inside a
+    /// character, are an error naming the file and the line.
+    pub fn from_bytes(file_name: impl Into<String>, bytes: Vec<u8>) -> Result<Self> {
+        let file_name = file_name.into();
+        String::from_utf8(bytes)
+            .map(|source| Self {
+                file_name: file_name.clone(),
+                source,
+            })
+            .map_err(|e| {
+                let valid = &e.as_bytes()[..e.utf8_error().valid_up_to()];
+                let before = String::from_utf8_lossy(valid);
+                let line = before.matches('\n').count();
+                let text = before.rsplit('\n').next().unwrap_or_default();
+                let position = Position {
+                    line,
+                    character: text.chars().count(),
+                };
+                CompilerError(vec![
+                    Diagnostic::from_message("The file is not valid UTF-8 from here on")
+                        .with_file_name(file_name)
+                        .with_context(text)
+                        .with_start_line(line)
+                        .with_range(position..position),
+                ])
+            })
+    }
 }
 
 /// The types of compilation that the compiler will do.

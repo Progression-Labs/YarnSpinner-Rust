@@ -11,6 +11,7 @@ pub(crate) fn compile(compiler: &Compiler) -> Result<Compilation> {
     let compiler_steps: Vec<&CompilationStep> = vec![
         &register_initial_variables,
         &parse_files,
+        &break_on_syntax_errors,
         &register_strings,
         &validate_unique_node_names,
         &break_on_job_with_only_strings,

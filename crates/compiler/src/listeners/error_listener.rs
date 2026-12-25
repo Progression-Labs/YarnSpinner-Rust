@@ -102,7 +102,8 @@ impl<'input, T: Recognizer<'input>> ErrorListener<'input, T> for ParserErrorList
             // the line with the error on it
             let input = &self.file.source;
             let mut lines = input.lines();
-            let error_line = lines.nth(line.saturating_sub(1)).unwrap_or(input);
+            // A file that ends with a line break ends on a line `lines` does not give.
+            let error_line = lines.nth(line.saturating_sub(1)).unwrap_or_default();
             string.push_str(error_line);
             string.push('\n');
 

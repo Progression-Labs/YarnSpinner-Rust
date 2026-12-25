@@ -1,4 +1,14 @@
+use crate::listeners::DiagnosticVec;
 use crate::prelude::*;
+
+/// A file that does not parse goes no further: every later step takes a whole tree for granted, and
+/// one cut off inside a command has rules with no context of their own, which a visitor panics on.
+pub(crate) fn break_on_syntax_errors(
+    mut state: CompilationIntermediate,
+) -> CompilationIntermediate {
+    state.early_break = state.diagnostics.has_errors();
+    state
+}
 
 pub(crate) fn break_on_job_with_only_strings(
     mut state: CompilationIntermediate,
