@@ -17,16 +17,20 @@ pub struct YarnFile {
 }
 
 impl YarnFile {
-    /// Creates a new Yarn file from a filename and file content.
-    pub fn new(filename: impl Into<String>, content: impl Into<String>) -> Self {
+    /// Creates a new Yarn file from a filename and file content. Content that does not parse is an
+    /// error naming the file and line, as it is for a file on disk.
+    pub fn new(
+        filename: impl Into<String>,
+        content: impl Into<String>,
+    ) -> Result<Self, CompilerError> {
         let filename = filename.into();
         let content = content.into();
         let file = InnerYarnFile {
             file_name: filename,
             source: content,
         };
-        let string_table = compile_string_table(file.clone()).unwrap();
-        Self { file, string_table }
+        let string_table = compile_string_table(file.clone())?;
+        Ok(Self { file, string_table })
     }
 
     /// Returns the filename of the Yarn file.
@@ -39,18 +43,16 @@ impl YarnFile {
         &self.file.source
     }
 
-    /// Overrides the content of the Yarn file. Note that for Yarn files loaded with an [`AssetServer`], this will *not* change the file on disk.
-    pub fn set_content(&mut self, content: String) -> Result<&mut Self> {
-        self.file.source = content;
-        let string_table = compile_string_table(self.file.clone())?;
-        self.string_table = string_table;
+    /// Overrides the content of the Yarn file, which keeps what it had when the new does not parse. Note that for Yarn files loaded with an [`AssetServer`], this will *not* change the file on disk.
+    pub fn set_content(&mut self, content: String) -> Result<&mut Self, CompilerError> {
+        *self = Self::new(self.file_name(), content)?;
         Ok(self)
     }
 }
 
 fn compile_string_table(
     file: InnerYarnFile,
-) -> Result<std::collections::HashMap<LineId, StringInfo>> {
+) -> Result<std::collections::HashMap<LineId, StringInfo>, CompilerError> {
     let string_table = YarnCompiler::new()
         .with_compilation_type(CompilationType::StringsOnly)
         .add_file(file)
@@ -106,10 +108,6 @@ fn read_yarn_file(bytes: Vec<u8>, load_context: &LoadContext) -> Result<YarnFile
         anyhow::Context::context(file_name.to_str(), "Yarn file name is not valid UTF-8")?
             .to_owned();
     let file = InnerYarnFile::from_bytes(file_name, bytes)?;
-    let string_table = YarnCompiler::new()
-        .with_compilation_type(CompilationType::StringsOnly)
-        .add_file(file.clone())
-        .compile()?
-        .string_table;
+    let string_table = compile_string_table(file.clone())?;
     Ok(YarnFile { file, string_table })
 }
