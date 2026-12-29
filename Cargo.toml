@@ -18,8 +18,8 @@ members = [
 # bevy-main branch: deps point at bevyengine/bevy@main; swapped for the fork zero builds against, on
 # zero's branch of it.
 [patch."https://github.com/bevyengine/bevy"]
-bevy = { git = "https://github.com/Progression-Labs/bevy", branch = "claude/bsn-descendant-patch" }
-bevy_platform = { git = "https://github.com/Progression-Labs/bevy", branch = "claude/bsn-descendant-patch" }
+bevy = { git = "https://github.com/Progression-Labs/bevy", branch = "upstream-main-2026-12" }
+bevy_platform = { git = "https://github.com/Progression-Labs/bevy", branch = "upstream-main-2026-12" }
 
 # Source: https://github.com/bevyengine/bevy/blob/main/examples/README.md#1-tweak-your-cargotoml
 ## Make Wasm builds as small as possible
